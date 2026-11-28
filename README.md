@@ -13,8 +13,36 @@
 
 - [x] Итерация 1 — ядро: загрузка и валидация индекса rag-chat, векторный поиск, эмбеддинги; 48 тестов, ruff, CI
 - [x] Итерация 2 — цикл агента: вызов инструментов (search, list_documents) через OpenAI-совместимый API; 59 тестов
-- [ ] Итерация 3 — FastAPI: эндпоинт чата со SSE-стримингом событий агента
+- [x] Итерация 3 — FastAPI: POST /api/chat со SSE-стримингом событий агента (tool_call → tool_result → answer), /api/health
 - [ ] Итерация 4 — README-демо, интеграция с rag-mcp/rag-chat
+
+## Запуск
+
+Нужен uv и запущенный Ollama. Важно: `LLM_MODEL` должна поддерживать вызов инструментов — например, `qwen3:4b` (gemma3 инструменты не поддерживает).
+
+```bash
+uv sync
+ollama pull qwen3:4b
+ollama pull nomic-embed-text
+
+LLM_MODEL=qwen3:4b EMBED_MODEL=nomic-embed-text KB_INDEX_PATH=/путь/к/rag-chat/.rag-data/index.json \
+  uv run uvicorn app.main:app --factory --port 8000
+```
+
+## Эндпоинты
+
+| Эндпоинт | Что делает |
+|---|---|
+| `GET /api/health` | Статус: модель, число документов и фрагментов |
+| `POST /api/chat` | Тело `{"question": "..."}` → SSE-поток: `tool_call` → `tool_result` → `answer`, в конце `data: [DONE]` |
+
+Пример:
+
+```bash
+curl -N -X POST http://127.0.0.1:8000/api/chat \
+  -H 'Content-Type: application/json' \
+  -d '{"question": "Во сколько закрывается кухня?"}'
+```
 
 ## Переменные окружения
 
