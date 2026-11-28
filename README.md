@@ -12,21 +12,21 @@
 ## Статус
 
 - [x] Итерация 1 — ядро: загрузка и валидация индекса rag-chat, векторный поиск, эмбеддинги; 48 тестов, ruff, CI
-- [x] Итерация 2 — цикл агента: вызов инструментов (search, list_documents) через OpenAI-совместимый API; 59 тестов
-- [x] Итерация 3 — FastAPI: POST /api/chat со SSE-стримингом событий агента (tool_call → tool_result → answer), /api/health
-- [ ] Итерация 4 — README-демо, интеграция с rag-mcp/rag-chat
+- [x] Итерация 2 — цикл агента: вызов инструментов (search, list_documents) через OpenAI-совместимый API
+- [x] Итерация 3 — FastAPI: POST /api/chat со SSE-стримингом событий агента (tool_call → tool_result → answer), /api/health; проверено вживую на Ollama
+- [ ] Итерация 4 — демо, интеграция с rag-mcp/rag-chat
 
 ## Запуск
 
-Нужен uv и запущенный Ollama. Важно: `LLM_MODEL` должна поддерживать вызов инструментов — например, `qwen3:4b` (gemma3 инструменты не поддерживает).
+Нужен uv и запущенный Ollama. Важно: `LLM_MODEL` должна поддерживать вызов инструментов. Рекомендация для локальной работы — `llama3.2:3b`: быстрая и не «размышляющая». Reasoning-модели (qwen3, gemma4) работают, но думают по несколько минут — поднимите `CHAT_TIMEOUT_MS`.
 
 ```bash
 uv sync
-ollama pull qwen3:4b
+ollama pull llama3.2:3b
 ollama pull nomic-embed-text
 
-LLM_MODEL=qwen3:4b EMBED_MODEL=nomic-embed-text KB_INDEX_PATH=/путь/к/rag-chat/.rag-data/index.json \
-  uv run uvicorn app.main:app --factory --port 8000
+LLM_MODEL=llama3.2:3b EMBED_MODEL=nomic-embed-text KB_INDEX_PATH=/путь/к/rag-chat/.rag-data/index.json \
+  uv run uvicorn app.main:app --port 8000
 ```
 
 ## Эндпоинты
@@ -56,6 +56,7 @@ curl -N -X POST http://127.0.0.1:8000/api/chat \
 | `EMBED_MODEL` | — (обязательна) | Модель эмбеддингов |
 | `EMBED_API_KEY` | как `LLM_API_KEY` | Ключ API эмбеддингов |
 | `AGENT_MAX_STEPS` | `6` | Лимит шагов агента |
+| `CHAT_TIMEOUT_MS` | `120000` | Таймаут одного обращения к модели генерации |
 
 ## Запуск тестов
 

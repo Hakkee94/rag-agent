@@ -7,6 +7,7 @@
 """
 
 import json
+import os
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 
@@ -17,7 +18,10 @@ from app.embeddings import aembed_query
 from app.index import KnowledgeBase
 from app.search import format_matches, search_top_k
 
-CHAT_TIMEOUT_SECONDS = 120.0
+# Таймаут генерации. Reasoning-моделям и холодной загрузке локальных моделей
+# нужно время — поднимите CHAT_TIMEOUT_MS, если первый токен не успевает.
+_raw_timeout = os.environ.get("CHAT_TIMEOUT_MS", "")
+CHAT_TIMEOUT_SECONDS = float(_raw_timeout) / 1000 if _raw_timeout.isdigit() else 120.0
 
 SYSTEM_PROMPT = (
     "Ты агент, который отвечает на вопросы по документам пользователя. "
