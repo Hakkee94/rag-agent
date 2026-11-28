@@ -18,6 +18,35 @@ class EmbedError(RuntimeError):
         self.status = status
 
 
+async def aembed_query(
+    text: str,
+    settings: Settings,
+    client: httpx.AsyncClient,
+) -> list[float]:
+    """Асинхронный вариант для агента; валидация ответа та же."""
+    try:
+        response = await client.post(
+            f"{settings.embed_base}/embeddings",
+            json={"model": settings.embed_model, "input": [text]},
+            headers=_auth_headers(settings.embed_api_key),
+            timeout=EMBED_TIMEOUT_SECONDS,
+        )
+    except httpx.TimeoutException as error:
+        raise EmbedError(
+            "Эмбеддинг-сервис не ответил вовремя. Проверьте EMBED_BASE.", 504
+        ) from error
+    except httpx.HTTPError as error:
+        # Сетевые ошибки (сервер не запущен, DNS) — самое частое на практике.
+        raise EmbedError(
+            f"Эмбеддинг-сервис недоступен по адресу {settings.embed_base}. Запущен ли Ollama?"
+        ) from error
+
+    if response.status_code != 200:
+        status = 502 if response.status_code >= 500 else response.status_code
+        raise EmbedError(_upstream_error(response.status_code), status)
+    return _extract_embedding(response)
+
+
 def embed_query(
     text: str,
     settings: Settings,
