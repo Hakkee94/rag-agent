@@ -68,6 +68,30 @@ uv run pytest -q
 uv run ruff check .
 ```
 
+## Пример работы
+
+Реальный сеанс на Ollama (llama3.2:3b), вопрос «Во сколько закрывается кухня и как забронировать переговорную?» — поток событий `/api/chat`:
+
+```text
+data: {"type":"tool_call","name":"search_knowledge_base","arguments":{"query":"кухня переговорная бронирование"}}
+data: {"type":"tool_result","name":"search_knowledge_base","preview":"[1] Правила офиса.md (схожесть 81%) ..."}
+data: {"type":"answer","text":"Кухня закрывается в 19:00. Бронирование переговорных — через внутренний календарь."}
+data: [DONE]
+```
+
+Агент сам решил вызвать поиск, получил фрагменты и ответил со ссылкой на документ.
+
+## Экосистема проектов
+
+Четыре связанных проекта одного портфолио:
+
+| Проект | Роль |
+|---|---|
+| [rag-chat](https://github.com/Hakkee94/rag-chat) | RAG-чат: полный конвейер и веб-интерфейс |
+| [rag-mcp](https://github.com/Hakkee94/rag-mcp) | База знаний как MCP-инструмент для Claude/ZCode |
+| [rag-agent](https://github.com/Hakkee94/rag-agent) | Python-агент с вызовом инструментов (этот репозиторий) |
+| [telegram-chat](https://github.com/Hakkee94/telegram-chat) | Telegram-клиент с AI-резюме переписки |
+
 ## Как устроено
 
 - `app/config.py` — настройки из окружения с валидацией
