@@ -8,14 +8,17 @@
 
 import json
 import os
+import time
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 
 import httpx
 
+from app.cache import TTLCache
 from app.config import Settings
 from app.embeddings import aembed_query
 from app.index import KnowledgeBase
+from app.obs import log_event
 from app.search import format_matches, search_top_k
 
 # Таймаут генерации. Reasoning-моделям и холодной загрузке локальных моделей
@@ -88,22 +91,30 @@ async def run_agent(
     settings: Settings,
     knowledge_base: KnowledgeBase,
     client: httpx.AsyncClient,
+    embed_cache: TTLCache | None = None,
 ) -> AsyncIterator[dict]:
     """Задаёт вопрос модели и выполняет её вызовы инструментов до финального ответа."""
+    started = time.perf_counter()
+    log_event("agent_start", question=question)
     messages: list[dict] = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": question},
     ]
+    tool_runs = 0
 
     for _ in range(settings.max_steps):
         message = await _chat(messages, settings, client, tools=TOOL_SPECS)
         tool_calls = _parse_tool_calls(message)
 
         if not tool_calls:
-            yield {
-                "type": "answer",
-                "text": (message.get("content") or "").strip() or "Модель не вернула ответ.",
-            }
+            answer = (message.get("content") or "").strip() or "Модель не вернула ответ."
+            log_event(
+                "agent_done",
+                steps=tool_runs + 1,
+                seconds=round(time.perf_counter() - started, 2),
+                answer=answer,
+            )
+            yield {"type": "answer", "text": answer}
             return
 
         messages.append(
@@ -115,17 +126,25 @@ async def run_agent(
         )
         for call in tool_calls:
             yield {"type": "tool_call", "name": call.name, "arguments": call.arguments}
-            result = await _execute_tool(call, settings, knowledge_base, client)
+            call_started = time.perf_counter()
+            result = await _execute_tool(call, settings, knowledge_base, client, embed_cache)
+            tool_runs += 1
+            log_event(
+                "tool_call",
+                name=call.name,
+                duration_ms=round((time.perf_counter() - call_started) * 1000),
+                ok=not result.startswith("Ошибка вызова"),
+                result=result,
+            )
             preview = result if len(result) <= 300 else f"{result[:300]}…"
             yield {"type": "tool_result", "name": call.name, "preview": preview}
             messages.append({"role": "tool", "tool_call_id": call.call_id, "content": result})
 
     # Лимит шагов исчерпан: последний запрос без инструментов вынуждает ответ.
     message = await _chat(messages, settings, client, tools=None)
-    yield {
-        "type": "answer",
-        "text": (message.get("content") or "").strip() or "Модель не вернула ответ.",
-    }
+    answer = (message.get("content") or "").strip() or "Модель не вернула ответ."
+    log_event("agent_done", steps=settings.max_steps, answer=answer)
+    yield {"type": "answer", "text": answer}
 
 
 async def _chat(
@@ -211,9 +230,10 @@ async def _execute_tool(
     settings: Settings,
     knowledge_base: KnowledgeBase,
     client: httpx.AsyncClient,
+    embed_cache: TTLCache | None = None,
 ) -> str:
     if call.name == "search_knowledge_base":
-        return await _tool_search(call.arguments, settings, knowledge_base, client)
+        return await _tool_search(call.arguments, settings, knowledge_base, client, embed_cache)
     if call.name == "list_documents":
         if not knowledge_base.docs:
             return "База знаний пуста: документы ещё не проиндексированы."
@@ -227,6 +247,7 @@ async def _tool_search(
     settings: Settings,
     knowledge_base: KnowledgeBase,
     client: httpx.AsyncClient,
+    embed_cache: TTLCache | None = None,
 ) -> str:
     if not knowledge_base.chunks:
         return "База знаний пуста: документы ещё не проиндексированы."
@@ -241,11 +262,20 @@ async def _tool_search(
     if type(limit) is not int or not 1 <= limit <= 20:
         return "Ошибка вызова: limit должен быть целым числом от 1 до 20."
 
+    normalized = query.strip().lower()
+    if embed_cache is not None:
+        cached = embed_cache.get(normalized)
+        if isinstance(cached, list):
+            matches = search_top_k(knowledge_base, cached, limit)
+            return format_matches(matches)
+
     try:
-        query_vector = await aembed_query(query.strip(), settings, client)
+        query_vector = await aembed_query(normalized, settings, client)
     except RuntimeError as error:
         return f"Поиск недоступен: {error}"
 
+    if embed_cache is not None:
+        embed_cache.set(normalized, query_vector)
     matches = search_top_k(knowledge_base, query_vector, limit)
     return format_matches(matches)
 

@@ -62,7 +62,14 @@ def test_health_reports_the_base():
     client = TestClient(create_app(SETTINGS, KB, _mock_client([])))
     response = client.get("/api/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "model": "qwen3:4b", "docs": 1, "chunks": 1}
+    assert response.json() == {
+        "status": "ok",
+        "model": "qwen3:4b",
+        "docs": 1,
+        "chunks": 1,
+        "embed_cache_hits": 0,
+        "embed_cache_misses": 0,
+    }
 
 
 def test_rejects_foreign_origins():

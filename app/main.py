@@ -16,6 +16,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from app.agent import AgentError, run_agent
+from app.cache import TTLCache
 from app.config import Settings
 from app.index import IndexCorrupted, IndexNotFound, KnowledgeBase, load_knowledge_base
 
@@ -48,9 +49,11 @@ def create_app(
     settings: Settings,
     knowledge_base: KnowledgeBase,
     client: httpx.AsyncClient,
+    embed_cache: TTLCache | None = None,
 ) -> FastAPI:
     """Фабрика приложения: зависимости передаются явно, поэтому тестируется без сети."""
 
+    cache = embed_cache if embed_cache is not None else TTLCache()
     app = FastAPI(title="rag-agent", version="0.1.0")
 
     @app.get("/api/health")
@@ -60,6 +63,8 @@ def create_app(
             "model": settings.llm_model,
             "docs": len(knowledge_base.docs),
             "chunks": len(knowledge_base.chunks),
+            "embed_cache_hits": cache.hits,
+            "embed_cache_misses": cache.misses,
         }
 
     @app.post("/api/chat")
@@ -78,7 +83,7 @@ def create_app(
 
         async def event_stream() -> AsyncIterator[str]:
             try:
-                async for event in run_agent(question, settings, knowledge_base, client):
+                async for event in run_agent(question, settings, knowledge_base, client, cache):
                     yield _sse(event)
             except AgentError as error:
                 yield _sse({"error": str(error)})

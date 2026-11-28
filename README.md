@@ -14,7 +14,8 @@
 - [x] Итерация 1 — ядро: загрузка и валидация индекса rag-chat, векторный поиск, эмбеддинги; 48 тестов, ruff, CI
 - [x] Итерация 2 — цикл агента: вызов инструментов (search, list_documents) через OpenAI-совместимый API
 - [x] Итерация 3 — FastAPI: POST /api/chat со SSE-стримингом событий агента (tool_call → tool_result → answer), /api/health; проверено вживую на Ollama
-- [ ] Итерация 4 — демо, интеграция с rag-mcp/rag-chat
+- [x] Итерация 4 — LLMOps: TTL-кэш эмбеддингов, структурные JSON-логи с таймингами, retrieval-eval; 91 тест
+- [ ] Итерация 5 — интеграция с rag-mcp/rag-chat, демо-материалы
 
 ## Запуск
 
@@ -57,6 +58,22 @@ curl -N -X POST http://127.0.0.1:8000/api/chat \
 | `EMBED_API_KEY` | как `LLM_API_KEY` | Ключ API эмбеддингов |
 | `AGENT_MAX_STEPS` | `6` | Лимит шагов агента |
 | `CHAT_TIMEOUT_MS` | `120000` | Таймаут одного обращения к модели генерации |
+
+## LLMOps
+
+**Кэш эмбеддингов** (`app/cache.py`): повторные запросы не бьют по Ollama — вектор берётся из TTL-кэша (10 минут, LRU-вытеснение). Статистика попаданий — в `/api/health` (`embed_cache_hits` / `embed_cache_misses`).
+
+**Наблюдаемость** (`app/obs.py`): каждый шаг агента пишется структурной JSON-строкой в stderr — старт, вызовы инструментов с длительностью и статусом, финал:
+
+```json
+{"ts": 1795900000.0, "kind": "tool_call", "name": "search_knowledge_base", "duration_ms": 812, "ok": true}
+```
+
+**Оценка качества поиска** (`app/eval.py`): retrieval-eval без LLM-judge — набор вопросов из `eval/cases.json` с ожидаемыми документами, замеряется hit-rate (попал ли нужный документ в топ-K):
+
+```bash
+uv run python scripts/retrieval_eval.py
+```
 
 ## Запуск тестов
 
