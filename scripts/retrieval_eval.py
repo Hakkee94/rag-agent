@@ -13,10 +13,13 @@ from pathlib import Path
 
 import httpx
 
-from app.config import ConfigError, load_settings
-from app.embeddings import aembed_query
-from app.eval import format_report, parse_cases, score_retrieval
-from app.index import load_knowledge_base
+# Запуск из scripts/: добавляем корень проекта, чтобы импортировался пакет app.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from app.config import ConfigError, load_settings  # noqa: E402
+from app.embeddings import aembed_query  # noqa: E402
+from app.eval import format_report, parse_cases, score_retrieval  # noqa: E402
+from app.index import load_knowledge_base  # noqa: E402
 
 CASES_PATH = Path(__file__).resolve().parent.parent / "eval" / "cases.json"
 
